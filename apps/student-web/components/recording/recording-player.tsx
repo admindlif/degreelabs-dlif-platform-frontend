@@ -647,7 +647,13 @@ export function RecordingPlayer({
       {/* HTML5 Video Element */}
       <video
         ref={videoRef}
-        crossOrigin={isSeekable ? "anonymous" : undefined}
+        crossOrigin={
+          playbackUrl && playbackUrl.includes("/seekable-stream")
+            ? "use-credentials"
+            : isSeekable
+              ? "anonymous"
+              : undefined
+        }
         className="h-full w-full object-contain cursor-pointer"
         playsInline
         preload="auto"

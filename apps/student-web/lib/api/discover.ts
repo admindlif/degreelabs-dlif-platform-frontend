@@ -2,6 +2,7 @@ import { apiClient, ApiError } from "./client";
 import {
   DiscoverOverview,
   DiscoverWeek,
+  DoubtClearingSessionSummary,
   PhaseResource,
   SessionDetail,
   SessionSummary,
@@ -30,6 +31,22 @@ export async function getSessionDetail(sessionId: string): Promise<SessionDetail
 export async function getFellowSessions(): Promise<SessionSummary[]> {
   return apiClient<SessionSummary[]>(
     "/api/v1/fellow/sessions"
+  );
+}
+
+export async function getDoubtClearingSessions(): Promise<
+  DoubtClearingSessionSummary[]
+> {
+  return apiClient<DoubtClearingSessionSummary[]>(
+    "/api/v1/fellow/doubt-clearing-sessions"
+  );
+}
+
+export async function getSessionDoubtClearingSessions(
+  sessionId: string
+): Promise<DoubtClearingSessionSummary[]> {
+  return apiClient<DoubtClearingSessionSummary[]>(
+    `/api/v1/fellow/sessions/${sessionId}/doubt-clearing-sessions`
   );
 }
 
