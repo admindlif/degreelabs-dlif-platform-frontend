@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { RecordingPlayer, formatTime } from "./recording-player";
 import { TranscriptViewer } from "./transcript-viewer";
 import { getSessionRecording, getSessionTranscript } from "@/lib/api/discover";
+import { getApiBaseUrl } from "@/lib/api/config";
 import {
   SessionRecordingResponse,
   SessionTranscriptResponse,
@@ -44,10 +45,22 @@ export function SessionRecordingTab({
   const [currentTime, setCurrentTime] = React.useState(0);
   const [seekTargetTime, setSeekTargetTime] = React.useState<number | null>(null);
 
+  const resolvePlaybackUrl = React.useCallback((raw: string | null | undefined) => {
+    if (!raw) return null;
+    if (raw.startsWith("/api/v1/")) {
+      const origin = getApiBaseUrl().replace(/\/api\/v1\/?$/, "");
+      return `${origin}${raw}`;
+    }
+    return raw;
+  }, []);
+
   // Recording playback flow uses direct playback_url returned by /recording
   const hasRecording = Boolean(recording?.has_recording);
   const isSeekable = hasRecording;
-  const effectivePlaybackUrl = recording?.playback_url ?? null;
+  const effectivePlaybackUrl = React.useMemo(
+    () => resolvePlaybackUrl(recording?.playback_url),
+    [recording?.playback_url, resolvePlaybackUrl]
+  );
 
   // Fetch recording data
   const fetchRecording = React.useCallback(async () => {
@@ -56,7 +69,7 @@ export function SessionRecordingTab({
     try {
       const data = await getSessionRecording(sessionId);
       setRecording(data);
-      return data.playback_url;
+      return resolvePlaybackUrl(data.playback_url);
     } catch (err: unknown) {
       // If 404 or backend unavailable, set graceful fallback
       const msg = err instanceof Error ? err.message : "Recording currently unavailable";
@@ -65,7 +78,7 @@ export function SessionRecordingTab({
     } finally {
       setLoadingRecording(false);
     }
-  }, [sessionId]);
+  }, [sessionId, resolvePlaybackUrl]);
   // Auto-refresh polling: re-fetch recording every 30s while status is not ready.
   // Stops automatically once the recording becomes available so fellows see it
   // without a manual page reload after a new session is processed.
@@ -161,11 +174,11 @@ export function SessionRecordingTab({
     try {
       const data = await getSessionRecording(sessionId);
       setRecording(data);
-      return data.playback_url ?? null;
+      return resolvePlaybackUrl(data.playback_url);
     } catch {
       return null;
     }
-  }, [sessionId]);
+  }, [sessionId, resolvePlaybackUrl]);
 
   // When fellow clicks a transcript timestamp:
   const handleSeekFromTranscript = (seconds: number) => {

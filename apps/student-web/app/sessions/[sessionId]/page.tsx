@@ -7,7 +7,9 @@ import {
     ArrowLeft,
     Calendar,
     ChevronDown,
+    Clock,
     FileCheck,
+    Film,
     FolderOpen,
     MessageSquare,
     PlayCircle,
@@ -20,10 +22,12 @@ import {
 import { PortalShell } from "@/components/layout/portal-shell";
 import { Button } from "@/components/ui/button";
 import { SessionRecordingTab } from "@/components/recording/session-recording-tab";
+import { formatTime } from "@/components/recording/utils";
 import { SessionOverview } from "@/components/sessions/session-overview";
 import { ApiError } from "@/lib/api/client";
 import {
     getSessionDetail,
+    getSessionDoubtClearingSessions,
     getSessionResources,
     getSessionSubmission,
     saveSessionSubmission,
@@ -32,6 +36,7 @@ import {
     getFellowWorkingBoardInsights,
 } from "@/lib/api/discover";
 import {
+    DoubtClearingSessionSummary,
     PhaseResource,
     SessionDetail,
     SessionSubmissionResponse,
@@ -44,6 +49,7 @@ type Tab =
     | "overview"
     | "resources"
     | "recording"
+    | "doubt_clearing"
     | "submission"
     | "feedback";
 
@@ -51,6 +57,7 @@ const VALID_TABS: readonly Tab[] = [
     "overview",
     "resources",
     "recording",
+    "doubt_clearing",
     "submission",
     "feedback",
 ];
@@ -167,6 +174,17 @@ function SessionWorkspaceContent() {
     const [lastRefreshedAt, setLastRefreshedAt] = React.useState<Date | null>(null);
     const [recordingRefreshKey, setRecordingRefreshKey] = React.useState(0);
 
+    const [doubtClearingSessions, setDoubtClearingSessions] =
+        React.useState<DoubtClearingSessionSummary[]>([]);
+    const [doubtClearingLoading, setDoubtClearingLoading] =
+        React.useState(false);
+    const [doubtClearingError, setDoubtClearingError] =
+        React.useState<string | null>(null);
+    const [doubtClearingLoaded, setDoubtClearingLoaded] =
+        React.useState(false);
+    const [selectedDoubtClearingId, setSelectedDoubtClearingId] =
+        React.useState<string | null>(null);
+
     const loadSession = React.useCallback(
         async (silent = false) => {
             if (!silent) setLoading(true);
@@ -201,6 +219,35 @@ function SessionWorkspaceContent() {
                 );
             } finally {
                 if (!silent) setResourcesLoading(false);
+            }
+        },
+        [sessionId]
+    );
+
+    const loadDoubtClearingSessions = React.useCallback(
+        async (silent = false) => {
+            if (!sessionId) return;
+            if (!silent) setDoubtClearingLoading(true);
+            setDoubtClearingError(null);
+
+            try {
+                const data = await getSessionDoubtClearingSessions(sessionId);
+                setDoubtClearingSessions(data);
+                setSelectedDoubtClearingId((prev) =>
+                    prev && data.some((item) => item.id === prev)
+                        ? prev
+                        : (data[0]?.id ?? null)
+                );
+                setDoubtClearingLoaded(true);
+            } catch (err: unknown) {
+                setDoubtClearingError(
+                    getErrorMessage(
+                        err,
+                        "Unable to load doubt clearing sessions."
+                    )
+                );
+            } finally {
+                if (!silent) setDoubtClearingLoading(false);
             }
         },
         [sessionId]
@@ -324,6 +371,20 @@ function SessionWorkspaceContent() {
                 setRecordingRefreshKey((k) => k + 1);
             }
 
+            if (
+                activeTab === "doubt_clearing" ||
+                mobileOpenSection === "doubt_clearing" ||
+                doubtClearingLoaded
+            ) {
+                promises.push(loadDoubtClearingSessions(true));
+                if (
+                    activeTab === "doubt_clearing" ||
+                    mobileOpenSection === "doubt_clearing"
+                ) {
+                    setRecordingRefreshKey((k) => k + 1);
+                }
+            }
+
             if (promises.length > 0) {
                 await Promise.allSettled(promises);
             }
@@ -342,7 +403,9 @@ function SessionWorkspaceContent() {
         mobileOpenSection,
         workingBoardLoaded,
         insightsLoaded,
+        doubtClearingLoaded,
         loadResources,
+        loadDoubtClearingSessions,
         loadWorkingBoard,
         loadWorkingBoardInsights,
     ]);
@@ -411,6 +474,33 @@ function SessionWorkspaceContent() {
         resourcesLoaded,
         sessionId,
         loadResources,
+    ]);
+
+    React.useEffect(() => {
+        const isNeeded =
+            activeTab === "doubt_clearing" ||
+            mobileOpenSection === "doubt_clearing";
+
+        if (!isNeeded || !sessionId || doubtClearingLoaded) {
+            return;
+        }
+
+        let cancelled = false;
+
+        void Promise.resolve().then(async () => {
+            if (cancelled) return;
+            await loadDoubtClearingSessions(false);
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [
+        activeTab,
+        mobileOpenSection,
+        doubtClearingLoaded,
+        sessionId,
+        loadDoubtClearingSessions,
     ]);
 
     React.useEffect(() => {
@@ -562,6 +652,11 @@ function SessionWorkspaceContent() {
                 key: "recording",
                 label: "Recording & Transcript",
                 icon: PlayCircle,
+            },
+            {
+                key: "doubt_clearing",
+                label: "Doubt Clearing Sessions",
+                icon: Film,
             },
             {
                 key: "submission",
@@ -730,6 +825,139 @@ function SessionWorkspaceContent() {
             legacyTranscriptUrl={session.transcript_url}
         />
     );
+
+    const activeDoubtClearingSession =
+        doubtClearingSessions.find((item) => item.id === selectedDoubtClearingId) ??
+        doubtClearingSessions[0] ??
+        null;
+
+    const doubtClearingContent = (() => {
+        if (doubtClearingLoading && !doubtClearingLoaded) {
+            return (
+                <div className="bg-white rounded-xl border border-gray-200 p-8 shadow-sm text-center">
+                    <div className="w-8 h-8 border-4 border-[#13143c] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+                    <p className="text-sm text-gray-500">
+                        Loading doubt clearing sessions...
+                    </p>
+                </div>
+            );
+        }
+
+        if (doubtClearingError && !doubtClearingLoaded) {
+            return (
+                <div className="bg-white rounded-xl border border-red-200 p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                        <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+                        <div>
+                            <p className="text-sm font-semibold text-gray-900">
+                                Unable to load doubt clearing sessions
+                            </p>
+                            <p className="text-xs text-gray-600 mt-1">
+                                {doubtClearingError}
+                            </p>
+                        </div>
+                    </div>
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void loadDoubtClearingSessions(false)}
+                    >
+                        <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                        Retry
+                    </Button>
+                </div>
+            );
+        }
+
+        if (!activeDoubtClearingSession) {
+            return (
+                <div className="bg-white rounded-xl border border-gray-200 p-8 shadow-sm text-center">
+                    <Film className="w-9 h-9 text-gray-300 mx-auto mb-3" />
+                    <p className="text-sm font-medium text-gray-700">
+                        There is no doubt clearing session available for this session.
+                    </p>
+                </div>
+            );
+        }
+
+        return (
+            <div className="space-y-4">
+                {doubtClearingSessions.length > 1 && (
+                    <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
+                        <div className="flex items-center justify-between gap-2 mb-3">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                Available Doubt Clearing Recordings (
+                                {doubtClearingSessions.length})
+                            </p>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {doubtClearingSessions.map((rec) => {
+                                const isSelected =
+                                    rec.id === activeDoubtClearingSession.id;
+                                const recDate = rec.start_at
+                                    ? new Date(rec.start_at).toLocaleDateString(
+                                          "en-US",
+                                          {
+                                              month: "short",
+                                              day: "numeric",
+                                              year: "numeric",
+                                          }
+                                      )
+                                    : null;
+                                return (
+                                    <button
+                                        key={rec.id}
+                                        type="button"
+                                        onClick={() =>
+                                            setSelectedDoubtClearingId(rec.id)
+                                        }
+                                        className={`text-left rounded-lg border px-3.5 py-2.5 transition-colors ${
+                                            isSelected
+                                                ? "border-[#13143c] bg-[#13143c]/5 text-[#13143c]"
+                                                : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+                                        }`}
+                                    >
+                                        <p className="text-sm font-semibold line-clamp-1">
+                                            {rec.title}
+                                        </p>
+                                        <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-gray-500">
+                                            {recDate && (
+                                                <span className="inline-flex items-center gap-1">
+                                                    <Calendar className="w-3 h-3" />
+                                                    {recDate}
+                                                </span>
+                                            )}
+                                            {typeof rec.recording_duration_seconds ===
+                                                "number" &&
+                                                rec.recording_duration_seconds >
+                                                    0 && (
+                                                    <span className="inline-flex items-center gap-1">
+                                                        <Clock className="w-3 h-3" />
+                                                        {formatTime(
+                                                            rec.recording_duration_seconds
+                                                        )}
+                                                    </span>
+                                                )}
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+
+                <SessionRecordingTab
+                    key={`${activeDoubtClearingSession.id}-${recordingRefreshKey}`}
+                    sessionId={activeDoubtClearingSession.id}
+                    sessionTitle={activeDoubtClearingSession.title}
+                    legacyRecordingUrl={activeDoubtClearingSession.recording_url}
+                    legacyTranscriptUrl={
+                        activeDoubtClearingSession.transcript_url
+                    }
+                />
+            </div>
+        );
+    })();
 
     const submissionContent = (
         <div className="space-y-6">
@@ -928,6 +1156,7 @@ function SessionWorkspaceContent() {
         overview: overviewContent,
         resources: resourcesContent,
         recording: recordingContent,
+        doubt_clearing: doubtClearingContent,
         submission: submissionContent,
         feedback: feedbackContent,
     };

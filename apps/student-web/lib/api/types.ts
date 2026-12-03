@@ -44,6 +44,7 @@ export interface SessionSummary {
   | "output_review"
   | string
   | null;
+  session_category?: "regular" | "doubt_clearing" | string;
 
   title: string;
   description: string | null;
@@ -106,6 +107,27 @@ export interface SessionDetail extends SessionSummary {
   week_id: string | null;
   week_title: string | null;
   week_number: number | null;
+  related_session_number?: number | null;
+}
+
+export interface DoubtClearingSessionSummary {
+  id: string;
+  title: string;
+  description: string | null;
+  start_at: string | null;
+  end_at: string | null;
+  recording_duration_seconds: number | null;
+  session_number: number;
+  related_session_number: number | null;
+  session_category: "doubt_clearing" | string;
+  status: string;
+  is_unlocked: boolean;
+  has_recording: boolean;
+  has_transcript: boolean;
+  recording_status: string | null;
+  recording_processing_status: string | null;
+  recording_url: string | null;
+  transcript_url: string | null;
 }
 
 // --- Milestone 2: Team & Resources ---
